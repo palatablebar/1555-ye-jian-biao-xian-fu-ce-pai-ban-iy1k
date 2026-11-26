@@ -7,6 +7,7 @@ from .surface_windows import service as cohort_service
 from .reflection_factors import service as feature_service
 from .bead_kernel import service as model_service
 from .night_accuracy import service as calibration_service
+from .estimator_choice import service as choice_service
 from .seasonal_mix import service as monitor_service
 from .retrocheck_slots import service as dispatch_service
 from .marking_evidence import service as audit_service
@@ -50,7 +51,7 @@ def stage_at(index, details, records, issues=()):
     return {'key': code, 'title': title, 'summary': details, 'records': list(records), 'errors': list(issues)}
 
 
-def rows_for(plan, scored, vectors):
+def rows_for(plan, scored, vectors, zone_choice):
     by_key = {item.key: item for item in scored}
     factor_names = ('龄期反光余量', '车流潮湿协变', '湿面等效玻璃珠', '累计车流暴露', '温度偏离')
     order = []
@@ -64,6 +65,7 @@ def rows_for(plan, scored, vectors):
         interval = ('–' if job.lower is None else f'{job.lower:.2f}–{job.upper:.2f}')
         order.append({'key': job.key, 'zone': job.cohort, 'estimate': job.estimate, 'interval': interval,
                       'state': job.state, 'cost': job.cost, 'reason': job.reason, 'evidence': job.summary,
+                      'estimator': zone_choice.get(job.cohort, '历史中位'),
                       'drivers': driver, 'missing': len(point.missing), 'hits': list(job.rule_hits),
                       'measurements': dict(zip(('retro_cd', 'age_days', 'wet_pct', 'traffic_k', 'beads_g', 'surface_c'), point.input_values, strict=True)),
                       'unmeasured': list(point.missing), 'operations': feature_service.business_factors(vectors[job.key])})
@@ -102,12 +104,15 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     grader = lambda forum: calibration_service.validate_predictions(forum,fitted_calibration)
     evaluated=grader(evaluator(features.replay))
     scored=evaluator(features.live)
+    # 夜测回放按区裁决当班估计器：只用各窗口内已成熟实绩，防止未来信息泄漏。
+    rulings, zone_choice, median_store = choice_service.choose_zone_estimators(features.train, evaluated)
+    checked_live=grader(scored)
+    selected_live=choice_service.apply_zone_choices(checked_live, zone_choice, median_store)
     coverage=monitor_service.coverage_by_group(features.calibration,features.live)
     baseline = monitor_service.fit_baseline(features.train,apply_stamp)
     drift = monitor_service.scan_current(baseline,features.live,apply_stamp)
-    checked_live=grader(scored)
-    allocation = dispatch_service.plan_jobs(checked_live,drift.domain,capacity,mode)
-    closed = audit_service.close_batch(tuple(documents),intake,windows,allocation,apply_stamp,kernel.name,mode)
+    allocation = dispatch_service.plan_jobs(selected_live,drift.domain,capacity,mode)
+    closed = audit_service.close_batch(tuple(documents),intake,windows,allocation,apply_stamp,kernel.name,mode,zone_choice)
     performance = calibration_service.performance(evaluated)
     states = dict(closed.totals.states)
     overview = [
@@ -118,10 +123,11 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         {'label': '额度结余', 'value': allocation.balance},
     ]
     vectors = {item.key: item for item in features.live}
-    row_list = rows_for(allocation, scored, vectors)
+    row_list = rows_for(allocation, scored, vectors, zone_choice)
     operating_rows = dispatch_service.operating_ledger(row_list)
     overtime = calibration_service.boundary_diagnostics(evaluated, 25)
     sector = calibration_service.sector_replay(evaluated, 25)
+    ruling_rows = [ruling.evidence() for ruling in rulings]
     operating_shift = monitor_service.shop_floor_shift(features.train, features.live)
     field_evidence = audit_service.sign_field_evidence(row_list, allocation)
     features_glance = feature_service.feature_evidence(state) + feature_service.measure_review(features)
@@ -132,7 +138,8 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         stage_at(1, f'拟合 {len(windows.train)} 条，校准 {len(windows.calibration)} 条，回放 {len(windows.replay)} 条', cohort_service.window_evidence(windows) + cohort_service.readiness_evidence(windows, as_of)),
         stage_at(2, '特征转换版本 ' + state.fingerprint, features_glance),
         stage_at(3, kernel.name, weight_rows + model_service.inspection_rows(kernel, features) + comparison_rows(scored)),
-        stage_at(4, f'{fitted_calibration.method} · {performance.status} · {performance.count} 条回放实绩', calibration_service.calibration_evidence(performance) + [overtime] + sector),
+        stage_at(4, f'{fitted_calibration.method} · {performance.status} · {performance.count} 条回放实绩',
+                 calibration_service.calibration_evidence(performance) + [overtime] + sector + ruling_rows),
         stage_at(5, f'{drift.status} · {len(drift.domain)} 张单据需外推判读', monitor_service.shift_evidence(drift, coverage) + operating_shift),
         stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位', dispatch_service.action_evidence(allocation) + dispatch_service.operating_group(checked_live, allocation)),
         stage_at(7, f'处置凭证 {closed.stamp} · 额度守恒', audit_service.reconciliation_evidence(closed) + field_evidence['执行业务单']),

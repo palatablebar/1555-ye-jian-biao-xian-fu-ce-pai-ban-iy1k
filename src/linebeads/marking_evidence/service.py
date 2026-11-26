@@ -21,8 +21,9 @@ def data_fingerprint(records):
     return digest.hexdigest()
 
 
-def policy_fingerprint(capacity,mode,feature_id,model_kind):
-    trace=(('cap',capacity),('form',POLICY_VERSION),('mode',mode),('model',model_kind),('x',feature_id))
+def policy_fingerprint(capacity,mode,feature_id,model_kind,zone_choice=None):
+    trace=(('cap',capacity),('form',POLICY_VERSION),('mode',mode),('model',model_kind),
+           ('zones',tuple(sorted((zone_choice or {}).items()))),('x',feature_id))
     return sha256(compact(trace).encode()).hexdigest()[-16:]
 
 
@@ -51,10 +52,10 @@ def check_flow(intake, windows, dispatched):
                        sum(totals.values()),dispatched.balance,tuple(sorted(states.items())))
 
 
-def close_batch(dataset,intake,windows,dispatched,feature_id,model_kind,mode):
+def close_batch(dataset,intake,windows,dispatched,feature_id,model_kind,mode,zone_choice=None):
     verified=check_flow(intake,windows,dispatched)
     whole=data_fingerprint(dataset)
-    scenario=policy_fingerprint(dispatched.capacity,mode,feature_id,model_kind)
+    scenario=policy_fingerprint(dispatched.capacity,mode,feature_id,model_kind,zone_choice)
     path=tuple((order.key,order.state,order.cost,order.reason,order.estimate) for order in dispatched.jobs)
     digest=sha256((whole+'|'+scenario+'|'+compact(path)+'|'+compact(verified.states)).encode()).hexdigest()[4:20]
     return BatchReceipt(digest,whole,scenario,verified,path)

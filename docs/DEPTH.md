@@ -12,7 +12,7 @@ AI/ML · 传统ML · 中型
 | M2 | 铺面时段 | 截止日和成熟标签 | `src/linebeads/surface_windows/service.py` | `tests/test_surface_windows.py` |
 | M3 | 反光因素 | 原始数据到特征 | `src/linebeads/reflection_factors/service.py` | `tests/test_reflection_factors.py` |
 | M4 | 反光核估计 | 训练及可重复推断 | `src/linebeads/bead_kernel/service.py` | `tests/test_bead_kernel.py` |
-| M5 | 夜测回放 | 回放误差及可信区间 | `src/linebeads/night_accuracy/service.py` | `tests/test_night_accuracy.py` |
+| M5 | 夜测回放 | 回放误差及可信区间、分区估计器裁决 | `src/linebeads/night_accuracy/service.py`、`src/linebeads/estimator_choice/service.py` | `tests/test_night_accuracy.py`、`tests/test_estimator_choice.py`、`tests/test_zone_ruling_pipeline.py` |
 | M6 | 季节分组 | 差异定位和外推审查 | `src/linebeads/seasonal_mix/service.py` | `tests/test_seasonal_mix.py` |
 | M7 | 复测工位 | 硬规则与额度分配 | `src/linebeads/retrocheck_slots/service.py` | `tests/test_retrocheck_slots.py` |
 | M8 | 标线留证 | 单据及额度证据 | `src/linebeads/marking_evidence/service.py` | `tests/test_marking_evidence.py` |
@@ -30,3 +30,6 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/linebeads/night_accuracy/service.py` | `tests/test_night_accuracy.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/linebeads/bead_kernel/service.py` | `tests/test_bead_kernel.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/linebeads/bead_kernel/service.py` | `tests/test_bead_kernel.py::test_mismatched_model_input_version_fails` |
+| TRAP-61 | 分区只凭均值换模型 | 先查超线实绩与漏查退化，再比较分区平均绝对误差 | `src/linebeads/estimator_choice/service.py` | `tests/test_estimator_choice.py::test_more_missed_inspections_blocks_kernel_even_with_lower_mae` |
+| TRAP-62 | 当班或未成熟实绩回流裁决 | 回放只收窗口内成熟实绩，未来信息不进入分区选择 | `src/linebeads/estimator_choice/service.py` | `tests/test_zone_ruling_pipeline.py::test_replay_rulings_ignore_future_live_outcomes` |
+| TRAP-63 | 两套估计用不同样本比较 | 同批回放实绩逐单同时计算两套误差与漏查 | `src/linebeads/estimator_choice/service.py` | `tests/test_estimator_choice.py::test_both_estimators_score_the_same_replay_batch` |

@@ -15,4 +15,4 @@
 docker compose exec -T app python -m linebeads.entry evaluate --input sample_data/lane_samples_sample.json --capacity 9
 ```
 
-在网页筛选单号、作业区或原因，点击结果中的单号查看完整字段与处置证据。下载 JSON 可检视结果、对照原始资料摘要和模型特征版本。
+在网页筛选单号、作业区或原因，点击结果中的单号查看完整字段与处置证据（含「当班估计器」）。夜测回放环节的分区裁决表给出每区选中的估计器、两套估计的回放平均绝对误差与漏查数、超线实绩数和裁决依据。下载 JSON 可检视结果、对照原始资料摘要和模型特征版本。
